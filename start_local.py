@@ -36,11 +36,9 @@ logs_root_uri = logs_dir_path.as_posix()
 # endregion
 
 # region: Launcher configuration
-import docker
 from cloud_pipelines_backend.launchers import local_docker_launchers
 
-docker_client = docker.DockerClient.from_env(timeout=5)
-_ = docker_client.version()
+docker_client = local_docker_launchers.connect_to_local_docker()
 
 launcher = local_docker_launchers.DockerContainerLauncher(
     client=docker_client,

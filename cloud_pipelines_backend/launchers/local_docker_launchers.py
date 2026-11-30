@@ -6,6 +6,7 @@ import typing
 from typing import Any, Optional
 
 import docker
+import docker.errors
 import docker.types
 import docker.models.containers
 
@@ -59,6 +60,23 @@ def _construct_docker_volume_mount(
         target=container_path_dir,
         read_only=read_only,
     )
+
+
+DOCKER_NOT_REACHABLE_MESSAGE = (
+    "Cannot connect to Docker. Start Docker, or, if you use colima, Podman"
+    " or rootless Docker, set DOCKER_HOST to its socket, for example"
+    " DOCKER_HOST=unix://$HOME/.colima/default/docker.sock"
+    " (`docker context inspect` shows the socket of your current Docker context)."
+)
+
+
+def connect_to_local_docker(timeout_seconds: int = 5) -> docker.DockerClient:
+    try:
+        client = docker.DockerClient.from_env(timeout=timeout_seconds)
+        client.version()
+    except (docker.errors.DockerException, OSError) as ex:
+        raise RuntimeError(DOCKER_NOT_REACHABLE_MESSAGE) from ex
+    return client
 
 
 class DockerContainerLauncher(
