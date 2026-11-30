@@ -70,6 +70,8 @@ cd tangle && backend\start_local.cmd
 4. Once the "start_local: Starting the orchestrator" message appears in the terminal, open the [http://localhost:8000](http://localhost:8000) URL in a Web browser and start using the app.
 Click the "New Pipeline" button at the top to start building a new pipeline.
 
+The app keeps its database, artifacts and logs in a `data` folder inside the directory you start it from (`tangle/data` with the commands above), and logs the full path at startup ("Using database ..."). Start the app from the same directory each time to see your earlier runs.
+
 ### Try in Google Cloud Shell (free)
 
 [Google Cloud Shell](https://cloud.google.com/shell/) is free (50 hours per week) and needs a Google Cloud account.
