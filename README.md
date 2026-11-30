@@ -70,6 +70,8 @@ cd tangle && backend\start_local.cmd
 4. Once the "start_local: Starting the orchestrator" message appears in the terminal, open the [http://localhost:8000](http://localhost:8000) URL in a Web browser and start using the app.
 Click the "New Pipeline" button at the top to start building a new pipeline.
 
+If the app stops with "Cannot connect to Docker" while Docker runs through colima, Podman or rootless Docker, point `DOCKER_HOST` at that runtime's socket before starting the app, for example `export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` (`docker context inspect` shows the socket).
+
 ### Try in Google Cloud Shell (free)
 
 [Google Cloud Shell](https://cloud.google.com/shell/) is free (50 hours per week) and needs a Google Cloud account.
