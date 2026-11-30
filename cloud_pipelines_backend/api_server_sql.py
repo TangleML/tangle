@@ -2,6 +2,7 @@ import builtins
 import dataclasses
 import datetime
 import logging
+import os
 import typing
 from typing import Any, Final, Optional
 
@@ -487,12 +488,31 @@ def _split_type_spec(
 #     )
 
 
-# Constant argument values are stored in `ArtifactData.value`, a `TEXT` column.
-# On MySQL, `TEXT` holds at most 65,535 bytes, and a longer value fails the whole
-# insert with "Data too long for column 'value'".
-# The limit is enforced on every database so that a pipeline run that is accepted
-# by a local SQLite server is also accepted by a MySQL-backed one.
-MAX_CONSTANT_ARGUMENT_SIZE_BYTES = 65_535
+# Constant argument values are stored in `ArtifactData.value`.
+# By default the size limit is the MySQL `TEXT` limit and it is enforced on every
+# database, so that a pipeline run accepted by a local SQLite server is also
+# accepted by a MySQL-backed one.
+# Deployments whose database stores larger values (for example Postgres, or a
+# widened column) can raise the limit with this environment variable.
+# "0" disables the check.
+MAX_CONSTANT_ARGUMENT_SIZE_BYTES_ENV_VAR = "TANGLE_MAX_CONSTANT_ARGUMENT_SIZE_BYTES"
+
+
+def _get_max_constant_argument_size_bytes() -> int | None:
+    """Returns the limit in bytes, or None when the check is disabled."""
+    raw_value = os.environ.get(MAX_CONSTANT_ARGUMENT_SIZE_BYTES_ENV_VAR)
+    if raw_value is None or not raw_value.strip():
+        return bts.ARTIFACT_DATA_VALUE_DEFAULT_MAX_SIZE_BYTES
+    try:
+        max_size_bytes = int(raw_value)
+    except ValueError:
+        max_size_bytes = -1
+    if max_size_bytes < 0:
+        raise ValueError(
+            f"{MAX_CONSTANT_ARGUMENT_SIZE_BYTES_ENV_VAR} must be a non-negative"
+            f" integer number of bytes, but got {raw_value!r}."
+        )
+    return max_size_bytes or None
 
 
 def _validate_constant_argument_size(
@@ -501,9 +521,12 @@ def _validate_constant_argument_size(
     input_name: str | None = None,
     task_id: str | None = None,
 ) -> None:
+    max_size_bytes = _get_max_constant_argument_size_bytes()
+    if max_size_bytes is None:
+        return
     # MySQL limits `TEXT` by bytes, not characters (utf8mb4 is UTF-8).
     size_bytes = len(value.encode("utf-8"))
-    if size_bytes <= MAX_CONSTANT_ARGUMENT_SIZE_BYTES:
+    if size_bytes <= max_size_bytes:
         return
     argument_description = "Constant argument"
     if input_name is not None:
@@ -512,9 +535,9 @@ def _validate_constant_argument_size(
         argument_description += f" of task '{task_id}'"
     raise errors.ConstantArgumentTooLargeError(
         f"{argument_description} is {size_bytes} bytes, which is over the"
-        f" {MAX_CONSTANT_ARGUMENT_SIZE_BYTES}-byte limit for inline constant"
-        " arguments. Pass large values as an artifact/file instead of an inline"
-        " constant argument."
+        f" {max_size_bytes}-byte limit for inline constant arguments. Store large"
+        " values outside the run (for example in your artifact storage) and pass"
+        " their URI or path to a component that reads it."
     )
 
 

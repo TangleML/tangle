@@ -18,7 +18,8 @@ from cloud_pipelines_backend import component_structures as structures
 from cloud_pipelines_backend import database_ops
 from cloud_pipelines_backend import errors
 
-_LIMIT = api_server_sql.MAX_CONSTANT_ARGUMENT_SIZE_BYTES
+_LIMIT = bts.ARTIFACT_DATA_VALUE_DEFAULT_MAX_SIZE_BYTES
+_ENV_VAR = api_server_sql.MAX_CONSTANT_ARGUMENT_SIZE_BYTES_ENV_VAR
 _70_KB = 70 * 1024
 
 
@@ -58,6 +59,11 @@ def _graph_task_with_child_constant(value: str) -> structures.TaskSpec:
             )
         ),
     )
+
+
+@pytest.fixture(autouse=True)
+def _default_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(_ENV_VAR, raising=False)
 
 
 @pytest.fixture()
@@ -104,7 +110,7 @@ def test_submitting_a_70_kb_constant_returns_a_client_error_and_creates_no_run(
     assert "'sql_fixture'" in message
     assert f"{_70_KB} bytes" in message
     assert f"{_LIMIT}-byte limit" in message
-    assert "artifact/file" in message
+    assert "URI or path" in message
     assert _count_pipeline_runs(db_engine) == 0
 
 
@@ -137,3 +143,35 @@ def test_the_limit_is_counted_in_utf8_bytes(
         with pytest.raises(errors.ConstantArgumentTooLargeError):
             _create_run(db_engine, _root_task(value))
         assert _count_pipeline_runs(db_engine) == 0
+
+
+@pytest.mark.parametrize(
+    ("env_value", "is_accepted"),
+    [
+        pytest.param(str(_70_KB), True, id="raised-limit"),
+        pytest.param("0", True, id="check-disabled"),
+        pytest.param(str(_70_KB - 1), False, id="raised-limit-still-exceeded"),
+    ],
+)
+def test_the_limit_can_be_overridden(
+    db_engine: sqlalchemy.Engine,
+    monkeypatch: pytest.MonkeyPatch,
+    env_value: str,
+    is_accepted: bool,
+) -> None:
+    monkeypatch.setenv(_ENV_VAR, env_value)
+    if is_accepted:
+        _create_run(db_engine, _root_task("x" * _70_KB))
+        assert _count_pipeline_runs(db_engine) == 1
+    else:
+        with pytest.raises(errors.ConstantArgumentTooLargeError):
+            _create_run(db_engine, _root_task("x" * _70_KB))
+
+
+@pytest.mark.parametrize("env_value", ["-1", "64KB"])
+def test_an_invalid_override_is_reported(
+    db_engine: sqlalchemy.Engine, monkeypatch: pytest.MonkeyPatch, env_value: str
+) -> None:
+    monkeypatch.setenv(_ENV_VAR, env_value)
+    with pytest.raises(ValueError, match=_ENV_VAR):
+        _create_run(db_engine, _root_task("x"))
