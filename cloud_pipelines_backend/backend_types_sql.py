@@ -173,6 +173,12 @@ class PipelineRun(_TableBase):
     )
 
 
+# Default maximum size of `ArtifactData.value`, in bytes. `sql.Text()` is `TEXT` on MySQL,
+# which holds at most 65,535 bytes; a longer value fails the insert with
+# "Data too long for column 'value'". Keep this in step with the column type.
+ARTIFACT_DATA_VALUE_DEFAULT_MAX_SIZE_BYTES: Final[int] = 65_535
+
+
 class ArtifactData(_TableBase):
     __tablename__ = "artifact_data"
     id: orm.Mapped[IdType] = orm.mapped_column(
