@@ -6,7 +6,7 @@ Registered on the shared `bts._TableBase.metadata`, so `create_all()` adds these
 existing database and alters nothing else -- which is also why no column here can be added to a
 table that already ships, and why an index added later also needs `create_indexes_added_later`.
 
-Every table carries two JSON columns: `data` is the client's, stored opaquely and never
+Workspaces, projects and resources carry two JSON columns: `data` is the client's, stored opaquely and never
 inspected here, and `extra_data` is a backend-only escape hatch that stays off the HTTP contract
 in both directions.
 
@@ -182,6 +182,25 @@ class Project(bts._TableBase):
             updated_at,
             id,
         ),
+    )
+
+
+class ProjectContributor(bts._TableBase):
+    """A person who contributed to a project. Its creator is already recorded on the project."""
+
+    __tablename__ = "project_contributor"
+
+    project_id: orm.Mapped[bts.IdType] = orm.mapped_column(
+        sql.String(_ID_LENGTH),
+        sql.ForeignKey(
+            Project.id, ondelete="CASCADE", name="fk_project_contributor_project_id"
+        ),
+        primary_key=True,
+    )
+    user_id: orm.Mapped[str] = orm.mapped_column(primary_key=True)
+
+    __table_args__ = (
+        sql.Index("ix_project_contributor_user_project", user_id, project_id),
     )
 
 
