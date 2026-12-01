@@ -750,3 +750,77 @@ class TestWriteGuards:
         self, no_write_client: fastapi.testclient.TestClient
     ) -> None:
         assert no_write_client.get("/api/projects/").status_code == 200
+
+
+class TestProjectContributors:
+    def test_personal_list_includes_created_and_contributed_projects(
+        self,
+        client: fastapi.testclient.TestClient,
+        other_user_client: fastapi.testclient.TestClient,
+    ) -> None:
+        shared = create_project(client, name="Shared", workspace_id=SANDBOX)
+        create_project(client, name="Other", workspace_id=SANDBOX)
+        own = create_project(other_user_client, name="Own", workspace_id=INTERNAL)
+        base = f"/api/projects/{shared['id']}"
+        mine = "/api/users/me/projects"
+
+        assert other_user_client.get(base).status_code == 200
+        assert [p["id"] for p in other_user_client.get(mine).json()["projects"]] == [
+            own["id"]
+        ]
+        assert client.get(base + "/contributors").json() == {
+            "contributors": [DEFAULT_USER]
+        }
+
+        for writer in (client, other_user_client, other_user_client):
+            assert writer.put(base + "/contributors/me").status_code == 204
+        assert client.get(base + "/contributors").json() == {
+            "contributors": sorted([DEFAULT_USER, OTHER_USER])
+        }
+        page = other_user_client.get(mine, params={"page_size": 1}).json()
+        assert page["total_count"] == 2
+        following = other_user_client.get(
+            mine, params={"page_size": 1, "page_token": page["next_page_token"]}
+        ).json()
+        assert following["next_page_token"] is None
+        assert {p["id"] for p in page["projects"] + following["projects"]} == {
+            own["id"],
+            shared["id"],
+        }
+        filtered = other_user_client.get(
+            mine, params={"workspace_id": SANDBOX, "created_by": DEFAULT_USER}
+        ).json()
+        assert filtered["total_count"] == 1
+        assert [p["id"] for p in filtered["projects"]] == [shared["id"]]
+        assert filtered["projects"][0]["created_by"] == DEFAULT_USER
+        assert (
+            other_user_client.get(
+                "/api/projects/", params={"created_by": OTHER_USER}
+            ).json()["total_count"]
+            == 1
+        )
+
+    def test_recording_obeys_write_permissions_and_project_deletion(
+        self,
+        client: fastapi.testclient.TestClient,
+        other_user_client: fastapi.testclient.TestClient,
+        no_write_client: fastapi.testclient.TestClient,
+        read_only_client: fastapi.testclient.TestClient,
+        session: orm.Session,
+    ) -> None:
+        project = create_project(client)
+        base = f"/api/projects/{project['id']}"
+        own_contribution = base + "/contributors/me"
+        assert no_write_client.put(own_contribution).status_code == 403
+        assert read_only_client.put(own_contribution).status_code == 503
+        assert other_user_client.put(own_contribution).status_code == 204
+        assert client.delete(base).status_code == 200
+        assert other_user_client.put(own_contribution).status_code == 404
+        assert client.get(base + "/contributors").status_code == 404
+        assert (
+            other_user_client.get("/api/users/me/projects").json()["total_count"] == 0
+        )
+        assert (
+            session.get(db_models.ProjectContributor, (project["id"], OTHER_USER))
+            is None
+        )

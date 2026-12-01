@@ -17,6 +17,7 @@ from typing import Any, Final, Generic, TypeVar
 import pydantic
 import sqlalchemy as sql
 from sqlalchemy import orm
+from sqlalchemy.dialects import mysql, sqlite
 
 from .. import api_server_sql
 from .. import filter_query_models
@@ -600,22 +601,75 @@ class ProjectService:
             raise errors.ProjectNotFoundError(f"Project {project_id!r} was not found.")
         return project
 
+    def record_contributor(
+        self, *, session: orm.Session, project_id: str, user_id: str
+    ) -> None:
+        """Record the caller once, even if two tabs contribute concurrently."""
+        contributors = db_models.ProjectContributor
+        project = db_models.Project
+        with session.begin():
+            # Selecting from the parent keeps a racing delete from creating an orphan,
+            # even on SQLite connections with foreign-key enforcement disabled.
+            source = sql.select(project.id, sql.literal(user_id)).where(
+                project.id == project_id
+            )
+            columns = ["project_id", "user_id"]
+            if session.get_bind().dialect.name == "sqlite":
+                statement = (
+                    sqlite.insert(contributors)
+                    .from_select(columns, source)
+                    .on_conflict_do_nothing(index_elements=["project_id", "user_id"])
+                )
+            else:
+                statement = (
+                    mysql.insert(contributors)
+                    .from_select(columns, source)
+                    .on_duplicate_key_update(user_id=user_id)
+                )
+            result = session.execute(statement)
+            if result.rowcount == 0:
+                # A repeated contribution and a missing project can both affect zero rows.
+                self.get_project(session=session, project_id=project_id)
+
+    def list_contributors(self, *, session: orm.Session, project_id: str) -> list[str]:
+        project = self.get_project(session=session, project_id=project_id)
+        names = set(
+            session.scalars(
+                sql.select(db_models.ProjectContributor.user_id).where(
+                    db_models.ProjectContributor.project_id == project_id
+                )
+            )
+        )
+        if project.created_by:
+            names.add(project.created_by)
+        return sorted(names)
+
     def list_projects(
         self,
         *,
         session: orm.Session,
         page_size: int,
+        contributed_by: str | None = None,
         cursor: tuple[datetime.datetime, str] | None = None,
         created_by: str | None = None,
         workspace_id: str | None = None,
     ) -> Page[db_models.Project]:
         """A page of projects, most recently updated first.
 
-        Returns **every** project, not the caller's: `created_by` is attribution, not access
-        control. The keyset runs on `updated_at`, which a `PATCH` moves, so a walk is not a
-        snapshot.
+        Filters apply to both the total and the rows. The personal view includes the
+        project creator even for projects created before contributions were recorded.
         """
         filters = []
+        if contributed_by is not None:
+            contributed_ids = sql.select(db_models.ProjectContributor.project_id).where(
+                db_models.ProjectContributor.user_id == contributed_by
+            )
+            filters.append(
+                sql.or_(
+                    db_models.Project.created_by == contributed_by,
+                    db_models.Project.id.in_(contributed_ids),
+                )
+            )
         if workspace_id is not None:
             filters.append(db_models.Project.workspace_id == workspace_id)
         if created_by is not None:
@@ -716,6 +770,11 @@ class ProjectService:
             session.execute(
                 sql.delete(db_models.ProjectResource).where(
                     db_models.ProjectResource.project_id == project_id
+                )
+            )
+            session.execute(
+                sql.delete(db_models.ProjectContributor).where(
+                    db_models.ProjectContributor.project_id == project_id
                 )
             )
             session.delete(project)

@@ -11,6 +11,9 @@ Route inventory:
 - GET    /api/projects/{project_id}                        -- one project, with resource counts.
 - PATCH  /api/projects/{project_id}                        -- edit name, description or data.
 - DELETE /api/projects/{project_id}                        -- hard delete, cascading resources.
+- GET    /api/users/me/projects                            -- projects I created or contributed to.
+- PUT    /api/projects/{project_id}/contributors/me        -- record my contribution.
+- GET    /api/projects/{project_id}/contributors           -- list the creator and contributors.
 - GET    /api/projects/{project_id}/runs                   -- runs submitted for this project.
 - POST   /api/projects/{project_id}/resources/             -- attach a resource.
 - GET    /api/projects/{project_id}/resources/             -- list them, filtered and paged.
@@ -194,6 +197,17 @@ class ProjectSummaryResponse(pydantic.BaseModel):
 class ProjectResponse(ProjectSummaryResponse):
     """Identical to the summary today, kept distinct so a read-only-affordable field has
     somewhere to go."""
+
+
+class ProjectListQuery(pydantic.BaseModel):
+    page_size: int = pydantic.Field(default=20, ge=1, le=100)
+    page_token: str | None = None
+    created_by: str | None = None
+    workspace_id: str | None = None
+
+
+class ProjectContributorsResponse(pydantic.BaseModel):
+    contributors: list[str]
 
 
 class ProjectListResponse(pydantic.BaseModel):
@@ -623,33 +637,25 @@ def setup_project_routes(
         # A new project has no resources, so `{}` without a query.
         return _to_project_response(project=project, resource_counts={})
 
-    @router.get(f"{_PROJECTS_BASE}/", tags=[_TAG], description=_PUBLIC_READ_POLICY)
-    def list_projects(
-        session: SessionDep,
-        user_details: UserDep,
-        page_size: int = fastapi.Query(default=20, ge=1, le=100),
-        page_token: str | None = fastapi.Query(default=None),
-        created_by: str | None = fastapi.Query(default=None),
-        workspace_id: str | None = fastapi.Query(default=None),
+    def _project_page(
+        session: orm.Session,
+        query: ProjectListQuery,
+        *,
+        contributed_by: str | None = None,
     ) -> ProjectListResponse:
-        """Every project, most recently updated first.
-
-        Unfiltered by default -- there is no implicit created-by-me scope. `created_by` and
-        `workspace_id` narrow it and compose with AND.
-        """
-        _authenticated_user(user_details)
         # `is not None`, not truthiness: `?page_token=` present and empty is a malformed token.
         cursor = (
-            _decode_cursor(page_token=page_token, timestamp_field="updated_at")
-            if page_token is not None
+            _decode_cursor(page_token=query.page_token, timestamp_field="updated_at")
+            if query.page_token is not None
             else None
         )
         page = project_service.list_projects(
             session=session,
-            page_size=page_size,
+            page_size=query.page_size,
             cursor=cursor,
-            created_by=created_by,
-            workspace_id=workspace_id,
+            created_by=query.created_by,
+            workspace_id=query.workspace_id,
+            contributed_by=contributed_by,
         )
         counts = project_service.count_resources(
             session=session,
@@ -670,6 +676,54 @@ def setup_project_routes(
                 if page.has_more
                 else None
             ),
+        )
+
+    @router.get(f"{_PROJECTS_BASE}/", tags=[_TAG], description=_PUBLIC_READ_POLICY)
+    def list_projects(
+        session: SessionDep,
+        user_details: UserDep,
+        query: Annotated[ProjectListQuery, fastapi.Query()],
+    ) -> ProjectListResponse:
+        """All projects, optionally filtered by creator and workspace."""
+        _authenticated_user(user_details)
+        return _project_page(session, query)
+
+    @router.get("/api/users/me/projects", tags=[_TAG])
+    def list_my_projects(
+        session: SessionDep,
+        user_details: UserDep,
+        query: Annotated[ProjectListQuery, fastapi.Query()],
+    ) -> ProjectListResponse:
+        """Projects the signed-in person created or contributed to."""
+        return _project_page(
+            session, query, contributed_by=_authenticated_user(user_details)
+        )
+
+    @router.put(
+        f"{_PROJECTS_BASE}/{{project_id}}/contributors/me",
+        status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=write_dependencies,
+        tags=[_TAG],
+    )
+    def record_contributor(
+        project_id: str, session: SessionDep, user_details: UserDep
+    ) -> None:
+        """Remember the signed-in person's contribution to this project."""
+        user_id = _authenticated_user(user_details, required_permissions=("write",))
+        project_service.record_contributor(
+            session=session, project_id=project_id, user_id=user_id
+        )
+
+    @router.get(f"{_PROJECTS_BASE}/{{project_id}}/contributors", tags=[_TAG])
+    def list_contributors(
+        project_id: str, session: SessionDep, user_details: UserDep
+    ) -> ProjectContributorsResponse:
+        """The creator and others who have contributed, including people who are offline."""
+        _authenticated_user(user_details)
+        return ProjectContributorsResponse(
+            contributors=project_service.list_contributors(
+                session=session, project_id=project_id
+            )
         )
 
     @router.get(
