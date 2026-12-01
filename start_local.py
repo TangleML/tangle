@@ -23,7 +23,6 @@ logs_dir_path.mkdir(parents=True, exist_ok=True)
 # region: DB Configuration
 database_path = root_data_dir_path / "db.sqlite"
 database_uri = f"sqlite:///{database_path}"
-print(f"{database_uri=}")
 # endregion
 
 # region: Storage configuration
@@ -130,6 +129,10 @@ LOGGING_CONFIG = {
 logging.config.dictConfig(LOGGING_CONFIG)
 
 logger = logging.getLogger(__name__)
+logger.info(
+    f"Using database {database_path.resolve()}"
+    f" (data directory {root_data_dir_path.resolve()})"
+)
 # endregion
 
 # region: OpenTelemetry initialization
