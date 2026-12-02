@@ -72,6 +72,8 @@ Click the "New Pipeline" button at the top to start building a new pipeline.
 
 The app keeps its database, artifacts and logs in a `data` folder inside the directory you start it from (`tangle/data` with the commands above), and logs the full path at startup ("Using database ..."). Start the app from the same directory each time to see your earlier runs.
 
+If the app stops with "Cannot connect to Docker" while Docker runs through colima, Podman or rootless Docker, point `DOCKER_HOST` at that runtime's socket before starting the app, for example `export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` (`docker context inspect` shows the socket).
+
 ### Try in Google Cloud Shell (free)
 
 [Google Cloud Shell](https://cloud.google.com/shell/) is free (50 hours per week) and needs a Google Cloud account.
