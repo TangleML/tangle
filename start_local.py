@@ -1,6 +1,7 @@
 import logging
 import os
 import pathlib
+import sys
 
 import fastapi
 
@@ -37,7 +38,11 @@ logs_root_uri = logs_dir_path.as_posix()
 # region: Launcher configuration
 from cloud_pipelines_backend.launchers import local_docker_launchers
 
-docker_client = local_docker_launchers.connect_to_local_docker()
+# A traceback would bury the hint: `fastapi dev` prints the import error several times over.
+try:
+    docker_client = local_docker_launchers.connect_to_local_docker()
+except local_docker_launchers.DockerNotReachableError as ex:
+    sys.exit(f"start_local: {ex}")
 
 launcher = local_docker_launchers.DockerContainerLauncher(
     client=docker_client,

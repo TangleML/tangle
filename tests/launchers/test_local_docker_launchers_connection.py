@@ -37,7 +37,7 @@ def test_missing_docker_socket_fails_with_a_hint(monkeypatch):
         docker.DockerClient, "from_env", classmethod(raise_socket_error)
     )
 
-    with pytest.raises(RuntimeError) as exc_info:
+    with pytest.raises(local_docker_launchers.DockerNotReachableError) as exc_info:
         local_docker_launchers.connect_to_local_docker()
 
     assert "DOCKER_HOST" in str(exc_info.value)
