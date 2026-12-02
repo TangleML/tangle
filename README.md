@@ -43,36 +43,50 @@ You can also deploy Tangle to other environments (local or cloud).
 
 ## Installation
 
+This `neurips-2026` branch previews three beta features that are not in the stable release yet:
+
+* **Projects** group pipelines, runs and documents.
+* **Saved pipelines** are stored by the backend instead of the browser.
+* **Tangent** is an AI agent that builds, runs and debugs the pipelines of a project.
+
+The local install below sets up all three. The HuggingFace instance and the Google Cloud Shell steps run the stable release, without them.
+
 ### Try on local machine
 
-1. Install [Docker](https://www.docker.com/get-started/) and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+1. Install [Docker](https://www.docker.com/get-started/), [uv](https://docs.astral.sh/uv/getting-started/installation/), [Node.js](https://nodejs.org/) 24.15.0 or later and [pnpm](https://pnpm.io/installation) 10. On Windows, run these steps in [WSL](https://learn.microsoft.com/windows/wsl/install).
 2. Download the app code (needs to be done once):
 
 ```shell
-git clone https://github.com/TangleML/tangle.git tangle/backend --branch stable
-git clone https://github.com/TangleML/tangle-ui.git tangle/ui_build --branch stable_local_build
+git clone https://github.com/TangleML/tangle.git tangle/backend --branch neurips-2026
+git clone https://github.com/TangleML/tangle-ui.git tangle/tangle-ui
+git clone https://github.com/TangleML/tangent-shell.git tangle/tangent-shell
 ```
 
-3. Start the app:
-
-Linux and Mac OS:
+3. Start the backend and leave it running:
 
 ```shell
 cd tangle && backend/start_local.sh
 ```
 
-Windows:
+Wait for the "start_local: Starting the orchestrator" message. The first start also creates a "Default" workspace, so projects can be created right away.
 
-```bat
-cd tangle && backend\start_local.cmd
+4. Tangent's agent needs access to an LLM. In a second terminal, start the app and Tangent with your OpenAI or Anthropic API key:
+
+```shell
+cd tangle/tangle-ui
+pnpm install
+OPENAI_API_KEY=sk-... pnpm oss:dev        # or ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-4. Once the "start_local: Starting the orchestrator" message appears in the terminal, open the [http://localhost:8000](http://localhost:8000) URL in a Web browser and start using the app.
-Click the "New Pipeline" button at the top to start building a new pipeline.
+`pnpm oss:dev` installs the `pi` agent binary, starts Tangent at [http://localhost:5173](http://localhost:5173), and starts the app at [http://localhost:3000](http://localhost:3000) with saved pipelines and Tangent enabled. To use an LLM gateway instead of a provider key, see [Projects and Tangent](https://github.com/TangleML/tangle-ui#projects-and-tangent-beta) in the tangle-ui README.
 
-The app keeps its database, artifacts and logs in a `data` folder inside the directory you start it from (`tangle/data` with the commands above), and logs the full path at startup ("Using database ..."). Start the app from the same directory each time to see your earlier runs.
+5. Open [http://localhost:3000](http://localhost:3000). Under **Settings → Beta Features**, turn on **Projects**, then **Tangent**. Click **Tangent** in the sidebar and describe the pipeline you want.
 
-If the app stops with "Cannot connect to Docker" while Docker runs through colima, Podman or rootless Docker, point `DOCKER_HOST` at that runtime's socket before starting the app, for example `export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` (`docker context inspect` shows the socket).
+The app keeps its database, artifacts and logs in a `data` folder inside the directory you start the backend from (`tangle/data` with the commands above), and logs the full path at startup ("Using database ..."). Start the backend from the same directory each time to see your earlier runs.
+
+If the backend stops with "Cannot connect to Docker" while Docker runs through colima, Podman or rootless Docker, point `DOCKER_HOST` at that runtime's socket before starting it, for example `export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` (`docker context inspect` shows the socket).
+
+To only build and run pipelines, without Node.js, skip steps 4 and 5: before step 3, run `git clone https://github.com/TangleML/tangle-ui.git tangle/ui_build --branch stable_local_build`, then open [http://localhost:8000](http://localhost:8000) once the backend is running. That prebuilt app is the stable release, so it has none of the preview features.
 
 ### Try in Google Cloud Shell (free)
 
