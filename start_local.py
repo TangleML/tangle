@@ -238,11 +238,33 @@ from cloud_pipelines_backend.instrumentation import contextual_logging
 # Importing the project routes registers the project tables, so this has to come before the
 # database tables are created at startup.
 from cloud_pipelines_backend.projects import api_routes as project_api_routes
+from cloud_pipelines_backend.projects import services as project_services
+
+DEFAULT_WORKSPACE_NAME = "Default"
+
+
+# Projects can only be created inside a workspace, and only an admin can create one.
+# A local install has a single user, so it gets a workspace up front.
+def create_default_workspace_if_none_exist():
+    project_service = project_services.ProjectService()
+    with orm.Session(bind=db_engine) as session:
+        if project_service.list_workspaces(session=session):
+            return
+    # A separate session, because `create_workspace` opens its own transaction and the
+    # read above has already started one.
+    with orm.Session(bind=db_engine) as session:
+        project_service.create_workspace(
+            session=session,
+            name=DEFAULT_WORKSPACE_NAME,
+            created_by=ADMIN_USER_NAME,
+        )
+    logger.info(f"Created the {DEFAULT_WORKSPACE_NAME!r} workspace for projects.")
 
 
 @contextlib.asynccontextmanager
 async def lifespan(app: fastapi.FastAPI):
     database_ops.initialize_and_migrate_db(db_engine=db_engine)
+    create_default_workspace_if_none_exist()
     threading.Thread(target=run_configured_orchestrator, daemon=True).start()
     threading.Thread(
         target=metrics_polling.run, kwargs={"db_engine": db_engine}, daemon=True
