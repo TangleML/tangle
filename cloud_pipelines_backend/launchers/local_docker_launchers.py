@@ -70,12 +70,16 @@ DOCKER_NOT_REACHABLE_MESSAGE = (
 )
 
 
+class DockerNotReachableError(RuntimeError):
+    pass
+
+
 def connect_to_local_docker(timeout_seconds: int = 5) -> docker.DockerClient:
     try:
         client = docker.DockerClient.from_env(timeout=timeout_seconds)
         client.version()
     except (docker.errors.DockerException, OSError) as ex:
-        raise RuntimeError(DOCKER_NOT_REACHABLE_MESSAGE) from ex
+        raise DockerNotReachableError(DOCKER_NOT_REACHABLE_MESSAGE) from ex
     return client
 
 
