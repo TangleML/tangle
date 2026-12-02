@@ -207,6 +207,7 @@ def run_configured_orchestrator():
 from cloud_pipelines_backend.instrumentation import api_tracing
 from cloud_pipelines_backend.instrumentation import contextual_logging
 from cloud_pipelines_backend import local_web_app_cors
+from cloud_pipelines_backend import local_web_app_static_files
 
 # Importing the project routes registers the project tables, so this has to come before the
 # database tables are created at startup.
@@ -294,7 +295,9 @@ for web_app_dir in web_app_search_dirs:
         )
         app.mount(
             "/",
-            staticfiles.StaticFiles(directory=web_app_dir, html=True),
+            local_web_app_static_files.SinglePageAppStaticFiles(
+                directory=web_app_dir, html=True
+            ),
             name="static-root",
         )
         mounted = True

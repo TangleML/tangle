@@ -232,6 +232,7 @@ from fastapi import staticfiles
 from cloud_pipelines_backend import api_router
 from cloud_pipelines_backend import database_ops
 from cloud_pipelines_backend import local_web_app_cors
+from cloud_pipelines_backend import local_web_app_static_files
 from cloud_pipelines_backend.instrumentation import api_tracing
 from cloud_pipelines_backend.instrumentation import contextual_logging
 
@@ -364,7 +365,9 @@ for web_app_dir in web_app_search_dirs:
         )
         app.mount(
             "/",
-            staticfiles.StaticFiles(directory=web_app_dir, html=True),
+            local_web_app_static_files.SinglePageAppStaticFiles(
+                directory=web_app_dir, html=True
+            ),
             name="static",
         )
 if not found_frontend_build_files:
