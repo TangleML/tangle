@@ -245,6 +245,9 @@ from cloud_pipelines_backend.projects import api_routes as project_api_routes
 from cloud_pipelines_backend.projects import services as project_services
 
 DEFAULT_WORKSPACE_NAME = "Default"
+# The Tangle app starts Tangent sessions with the agent bundle a workspace names, and the
+# open-source Tangent shell ships its Tangle bundle as `tangle-oss`.
+DEFAULT_WORKSPACE_DATA = {"tangentBundleId": "tangle-oss"}
 
 
 # Projects can only be created inside a workspace, and only an admin can create one.
@@ -260,6 +263,7 @@ def create_default_workspace_if_none_exist():
         project_service.create_workspace(
             session=session,
             name=DEFAULT_WORKSPACE_NAME,
+            data=DEFAULT_WORKSPACE_DATA,
             created_by=ADMIN_USER_NAME,
         )
     logger.info(f"Created the {DEFAULT_WORKSPACE_NAME!r} workspace for projects.")
