@@ -1786,7 +1786,7 @@ def _recursively_create_all_executions_and_artifacts(
             # Not adding any artifact link for secret inputs
             continue
         if input_artifact_node is None and not input_spec.optional:
-            if input_spec.default:
+            if input_spec.default is not None:
                 input_artifact_node = (
                     _construct_constant_artifact_node_and_add_to_session(
                         session=session,
