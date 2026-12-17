@@ -2007,3 +2007,33 @@ class TestPipelineRunServiceGet:
             assert summary.total_executions == 2
             assert summary.ended_executions == 1
             assert summary.has_ended is False
+
+
+def _make_task_spec_with_input(default: str | None) -> structures.TaskSpec:
+    return structures.TaskSpec(
+        component_ref=structures.ComponentReference(
+            spec=structures.ComponentSpec(
+                name="test-pipeline",
+                inputs=[structures.InputSpec(name="text", default=default)],
+                implementation=structures.ContainerImplementation(
+                    container=structures.ContainerSpec(image="test-image:latest"),
+                ),
+            ),
+        ),
+    )
+
+
+class TestCreateWithInputDefaults:
+    def test_empty_string_default_is_used(self, session_factory, service):
+        result = _create_run(
+            session_factory, service, root_task=_make_task_spec_with_input("")
+        )
+        assert result.id is not None
+
+    def test_missing_default_raises(self, session_factory, service):
+        with pytest.raises(
+            api_server_sql.ApiServiceError, match="has a required input text"
+        ):
+            _create_run(
+                session_factory, service, root_task=_make_task_spec_with_input(None)
+            )
